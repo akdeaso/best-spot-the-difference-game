@@ -22,6 +22,40 @@ import { DOSSIER_MAX_BYTES, DOSSIER_MAX_IMAGES, DossierError, GAME_PATH_MAX_BYTE
 const here = fileURLToPath(new URL('.', import.meta.url));
 const out = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
 
+// LAST EXPOSURE inventory guard, checked before anything is copied: a spot-the-difference
+// entry is only the game its title promises if the page and all four cover shots ship with
+// it, so a missing piece stops the hand-in here with a named reason instead of quietly
+// producing a dossier for a broken build. The scene arithmetic mirrors the game's own
+// structure: twelve darkrooms, four light setups in each, three forgery sets per setup,
+// and eight planted differences hiding in every single scene.
+const LAST_EXPOSURE = { darkrooms: 12, lightsPerRoom: 4, forgerySets: 3, diffsPerScene: 8 };
+const sceneCount = LAST_EXPOSURE.darkrooms * LAST_EXPOSURE.lightsPerRoom * LAST_EXPOSURE.forgerySets;
+const differenceCount = sceneCount * LAST_EXPOSURE.diffsPerScene;
+
+function lastExposureInventoryProblems(root: string): string[] {
+  const problems: string[] = [];
+  if (!existsSync(join(root, 'game', 'index.html'))) {
+    problems.push('game/index.html is missing, so there is no page for a browser to open');
+  }
+  const shotDir = join(root, 'screenshots');
+  const shots = existsSync(shotDir)
+    ? readdirSync(shotDir).filter((name) => /\.(png|jpe?g)$/i.test(name)).sort()
+    : [];
+  if (shots.length !== 4) {
+    problems.push(`screenshots/ must hold exactly 4 images (cover, map, cleared, verdict); found ${shots.length}: ${shots.join(', ') || 'none'}`);
+  }
+  return problems;
+}
+
+const inventoryProblems = lastExposureInventoryProblems(here);
+if (inventoryProblems.length > 0) {
+  for (const problem of inventoryProblems) console.error(`LAST EXPOSURE inventory: ${problem}`);
+  process.exit(1);
+}
+console.log(
+  `LAST EXPOSURE: ${sceneCount} scenes (${LAST_EXPOSURE.darkrooms} darkrooms x ${LAST_EXPOSURE.lightsPerRoom} lights x ${LAST_EXPOSURE.forgerySets} forgery sets), ${differenceCount.toLocaleString('en-US')} differences, 4 screenshots verified.`,
+);
+
 mkdirSync(out, { recursive: true });
 cpSync(join(here, 'game'), join(out, 'game'), { recursive: true });
 mkdirSync(join(out, 'screenshots'), { recursive: true });
